@@ -1,0 +1,92 @@
+# Terrain-physics monsoon downscaling — experiment configuration
+# All rainfall quantities are in mm/day.
+
+experiment:
+  name: rajasthan_tpunet_v1
+  seed: 42
+  output_dir: outputs
+
+# ---------------------------------------------------------------------------
+# Spatial domain (target / fine grid). Default: semi-arid Rajasthan incl. the
+# Aravalli range, on the IMD 0.25° grid. 32 x 36 fine cells.
+# ---------------------------------------------------------------------------
+domain:
+  lat_min: 22.75
+  lat_max: 30.50
+  lon_min: 69.75
+  lon_max: 78.50
+  fine_res: 0.25          # degrees (IMD gridded rainfall)
+  upscale_factor: 4       # coarse grid = 1.0° (GCM / reanalysis scale)
+  months: [6, 7, 8, 9]    # JJAS monsoon season
+
+# ---------------------------------------------------------------------------
+# Data paths & variable names
+# ---------------------------------------------------------------------------
+data:
+  synthetic: true                       # set false once real files are in place
+  synthetic_dir: data/synthetic
+
+  target_path: data/raw/imd_rainfall_0p25_*.nc      # IMD daily gridded rain
+  target_var: RAINFALL
+
+  predictor_path: data/raw/era5_daily_*.nc          # ERA5 daily means
+  # Coarse-scale predictors fed to the network (after coarsening to 1°)
+  predictor_vars: [tp, u850, v850, q850, tcwv]
+  # Variables used by the moisture-budget constraint (mm/day equivalent)
+  flux_vars:
+    vimd: vimd      # vertically integrated moisture divergence (+ = divergence)
+    evap: e         # evaporation, positive upward (set null if unavailable)
+    tcwv: tcwv      # total column water vapour (mm) — used for dW/dt
+
+  # Which field the mass-conservation term conserves against:
+  #   obs  -> block-mean of observed fine rain (perfect-prognosis training)
+  #   tp   -> coarse ERA5 precipitation predictor
+  coarse_precip_source: obs
+
+  dem_path: data/raw/srtm_rajasthan.tif   # SRTM 90 m GeoTIFF (or NetCDF)
+  dem_var: elevation                      # only used for NetCDF DEMs
+
+  train_years: [2001, 2015]   # inclusive
+  val_years:   [2016, 2018]
+  test_years:  [2019, 2023]
+
+# ---------------------------------------------------------------------------
+# Model
+# ---------------------------------------------------------------------------
+model:
+  base_channels: 32
+  depth: 3                 # number of down-sampling stages
+  # terrain branch input (set from data): elevation, slope, sin/cos aspect, V850·∇h uplift
+  dropout: 0.1
+  fusion: gated            # gated | concat
+
+# ---------------------------------------------------------------------------
+# Training
+# ---------------------------------------------------------------------------
+training:
+  epochs: 60
+  batch_size: 16
+  lr: 3.0e-4
+  weight_decay: 1.0e-5
+  num_workers: 0
+  patience: 10             # early stopping on validation loss
+  device: auto             # auto | cpu | cuda
+
+# ---------------------------------------------------------------------------
+# Loss — total = data + lambda_q * extreme_quantile + lambda_phys * physics
+# ---------------------------------------------------------------------------
+loss:
+  tail_weight_alpha: 0.05      # data-loss weight w = 1 + alpha * y_obs
+  quantile: 0.99               # extreme quantile matched batch-wise
+  lambda_q: 0.1
+  lambda_phys: 0.5             # "physics lambda"
+  lambda_mass: 1.0             # within physics: coarse-cell mass conservation
+  lambda_flux: 0.2             # within physics: moisture-flux budget bound
+  flux_tolerance: 5.0          # mm/day slack on the budget upper bound
+
+# ---------------------------------------------------------------------------
+# Evaluation
+# ---------------------------------------------------------------------------
+evaluation:
+  heavy_rain_threshold: 64.5   # IMD "heavy rainfall" lower bound, mm/day
+  extreme_percentile: 99

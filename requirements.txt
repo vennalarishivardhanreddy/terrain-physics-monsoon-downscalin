@@ -1,0 +1,19 @@
+# Core
+numpy>=1.26,<3
+scipy>=1.11
+pandas>=2.1
+pyyaml>=6.0
+
+# Deep learning
+torch>=2.2
+
+# Geospatial / NetCDF
+xarray>=2024.1
+netCDF4>=1.6
+dask>=2024.1
+rioxarray>=0.15      # reads SRTM GeoTIFF tiles
+
+# Visualisation & notebooks
+matplotlib>=3.8
+jupyterlab>=4.0
+tqdm>=4.66
